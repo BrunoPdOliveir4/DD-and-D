@@ -1155,7 +1155,7 @@ export class GameScene extends Phaser.Scene {
     const trap = this.add.circle(wp.x, wp.y, 18, 0x8B4513, 0.6).setDepth(4);
     const zone = this.add.zone(wp.x, wp.y, 36, 36); this.physics.add.existing(zone, true);
     this.physics.add.overlap(zone, this.enemies, (_z, eObj) => {
-      const e = eObj as Phaser.Physics.Arcade.Sprite; const d = e.getData('d') as EnemyData;
+      const e = eObj as Phaser.Physics.Arcade.Sprite; if (!e.active) return; const d = e.getData('d') as EnemyData;
       if (d && d.hp > 0) { (e.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0); e.setTint(0x8B4513);
         this.time.delayedCall(2500, () => { if (e.active) e.clearTint(); });
         this.damageEnemy(e, d, 35, this.time.now, { x: wp.x, y: wp.y }); trap.destroy(); zone.destroy(); }
@@ -1886,27 +1886,31 @@ export class GameScene extends Phaser.Scene {
   // ── Utility helpers ──
 
   private aoeHit(cx: number, cy: number, radius: number, damage: number): void {
-    this.enemies.getChildren().forEach(obj => {
+    const children = [...this.enemies.getChildren()]; // Copy to avoid mutation during iteration
+    for (const obj of children) {
       const e = obj as Phaser.Physics.Arcade.Sprite;
+      if (!e.active || !e.body) continue;
       const d = e.getData('d') as EnemyData;
-      if (!d || d.hp <= 0) return;
+      if (!d || d.hp <= 0) continue;
       if (Phaser.Math.Distance.Between(cx, cy, e.x, e.y) <= radius) {
         this.damageEnemy(e, d, damage, this.time.now, { x: cx, y: cy });
       }
-    });
+    }
   }
 
   private aoeDirectional(ox: number, oy: number, angle: number, range: number, halfAngle: number, damage: number): void {
-    this.enemies.getChildren().forEach(obj => {
+    const children = [...this.enemies.getChildren()];
+    for (const obj of children) {
       const e = obj as Phaser.Physics.Arcade.Sprite;
+      if (!e.active || !e.body) continue;
       const d = e.getData('d') as EnemyData;
-      if (!d || d.hp <= 0) return;
+      if (!d || d.hp <= 0) continue;
       const dist = Phaser.Math.Distance.Between(ox, oy, e.x, e.y);
-      if (dist > range) return;
+      if (dist > range) continue;
       const eAngle = Phaser.Math.Angle.Between(ox, oy, e.x, e.y);
       let diff = Math.abs(eAngle - angle); if (diff > Math.PI) diff = 2 * Math.PI - diff;
       if (diff <= halfAngle) this.damageEnemy(e, d, damage, this.time.now, { x: ox, y: oy });
-    });
+    }
   }
 
   private findNearestEnemy(): Phaser.Physics.Arcade.Sprite | null {
@@ -1914,6 +1918,7 @@ export class GameScene extends Phaser.Scene {
     let minDist = Infinity;
     this.enemies.getChildren().forEach(obj => {
       const e = obj as Phaser.Physics.Arcade.Sprite;
+      if (!e.active || !e.body) return;
       const d = e.getData('d') as EnemyData;
       if (!d || d.hp <= 0) return;
       const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, e.x, e.y);
@@ -2077,6 +2082,7 @@ export class GameScene extends Phaser.Scene {
   private onArrowHitEnemy(arrowObj: Phaser.GameObjects.GameObject, enemyObj: Phaser.GameObjects.GameObject): void {
     const arrow = arrowObj as Phaser.Physics.Arcade.Sprite;
     const enemy = enemyObj as Phaser.Physics.Arcade.Sprite;
+    if (!arrow.active || !enemy.active) return;
     const data = enemy.getData('d') as EnemyData;
     if (!data || data.hp <= 0) return;
 
@@ -2116,6 +2122,7 @@ export class GameScene extends Phaser.Scene {
   private onEnemyTouchPlayer(_playerObj: Phaser.GameObjects.GameObject, enemyObj: Phaser.GameObjects.GameObject): void {
     if (!this.alive) return;
     const enemy = enemyObj as Phaser.Physics.Arcade.Sprite;
+    if (!enemy.active) return;
     const data = enemy.getData('d') as EnemyData;
     if (!data || data.hp <= 0) return;
 
@@ -2138,6 +2145,10 @@ export class GameScene extends Phaser.Scene {
   // ── Enemy management ──
 
   private damageEnemy(enemy: Phaser.Physics.Arcade.Sprite, data: EnemyData, dmg: number, _now: number, knockbackFrom?: { x: number; y: number }): void {
+    // Guard against already-destroyed enemies
+    if (!enemy.active || !enemy.body) return;
+    if (data.hp <= 0) return;
+
     data.hp -= dmg;
 
     // Knockback
@@ -2180,7 +2191,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateEnemyHpBar(enemy: Phaser.Physics.Arcade.Sprite, data: EnemyData): void {
+    if (!enemy.active) return;
     const bar = data.hpBar;
+    if (!bar) return;
     bar.clear();
     const width = 30;
     const height = 4;
@@ -2194,6 +2207,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private killEnemy(enemy: Phaser.Physics.Arcade.Sprite, data: EnemyData): void {
+    if (!enemy.active) return; // Already killed (double-hit guard)
     this.kills++;
     this.enemiesAlive--;
 

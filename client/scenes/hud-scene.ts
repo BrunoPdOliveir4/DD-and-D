@@ -98,16 +98,21 @@ export class HudScene extends Phaser.Scene {
     }
 
     // ESC hint
-    this.escHint = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT - 10, 'ESC entre ondas para sair', {
+    this.escHint = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT - 10, 'ESC para pausar', {
       fontFamily: 'Inter, sans-serif', fontSize: '9px', color: '#3a3a3a',
     }).setOrigin(0.5).setDepth(100);
 
     // ── Minimap (bottom-left) ──
     this.minimap = this.add.graphics().setDepth(100);
 
-    // Listen
+    // Listen — use scene events to auto-cleanup on scene stop
     const gameScene = this.scene.get(SCENE_KEYS.game);
+    gameScene.events.off('hudUpdate'); // Remove any stale listener
     gameScene.events.on('hudUpdate', (data: HudData) => this.updateHud(data));
+    // Also clean up when this HUD scene shuts down
+    this.events.on('shutdown', () => {
+      gameScene.events.off('hudUpdate');
+    });
   }
 
   private updateHud(data: HudData): void {
@@ -210,11 +215,13 @@ export class HudScene extends Phaser.Scene {
   }
 
   private drawAbilities(abilities: HudData['abilities'], time: number): void {
+    if (!abilities) return;
     for (let i = 0; i < this.abilitySlots.length; i++) {
       const container = this.abilitySlots[i];
       container.removeAll(true);
 
-      if (i >= abilities.length) {
+      const ab = i < abilities.length ? abilities[i] : null;
+      if (!ab || !ab.icon) {
         // Empty slot
         const bg = this.add.graphics();
         bg.fillStyle(0x111118, 0.5);
@@ -224,8 +231,6 @@ export class HudScene extends Phaser.Scene {
         container.add(bg);
         continue;
       }
-
-      const ab = abilities[i];
       const elapsed = time - ab.lastUsedMs;
       const ready = elapsed >= ab.cooldownMs;
       const frac = ready ? 1 : elapsed / ab.cooldownMs;
