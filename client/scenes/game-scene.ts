@@ -2161,20 +2161,27 @@ export class GameScene extends Phaser.Scene {
       );
     }
 
-    // Floating damage text
-    const txt = this.add.text(enemy.x, enemy.y - 20, `-${dmg}`, {
+    // Floating damage text (larger for big hits)
+    const isBigHit = dmg >= 50;
+    const fontSize = isBigHit ? '22px' : dmg >= 30 ? '18px' : '14px';
+    const color = isBigHit ? '#ff3333' : '#ff6b6b';
+    const offsetX = (Math.random() - 0.5) * 20;
+    const txt = this.add.text(enemy.x + offsetX, enemy.y - 20, `${dmg}`, {
       fontFamily: '"Cinzel", serif',
-      fontSize: '16px',
-      color: '#ff6b6b',
+      fontSize,
+      color,
       fontStyle: 'bold',
       stroke: '#000000',
-      strokeThickness: 3,
+      strokeThickness: isBigHit ? 4 : 3,
     }).setOrigin(0.5).setDepth(20);
+    if (isBigHit) txt.setScale(1.3);
     this.tweens.add({
       targets: txt,
-      y: txt.y - 30,
+      y: txt.y - (isBigHit ? 45 : 30),
       alpha: 0,
-      duration: 600,
+      scale: isBigHit ? 0.6 : 0.8,
+      duration: isBigHit ? 800 : 600,
+      ease: 'Power2',
       onComplete: () => txt.destroy(),
     });
 
@@ -2215,24 +2222,53 @@ export class GameScene extends Phaser.Scene {
     this.time.timeScale = 0.3;
     this.time.delayedCall(60, () => { this.time.timeScale = 1; });
 
-    // Gold drop
-    const goldDrop = data.type === 'brute' ? 5 : 2;
+    // Gold drop (arena gives more)
+    const goldDrop = data.type === 'brute' ? 8 : 3;
     this.gold += goldDrop;
-    const goldTxt = this.add.text(enemy.x, enemy.y, `🪙+${goldDrop}`, {
-      fontFamily: '"Cinzel", serif', fontSize: '14px', color: '#c9a44e',
-      stroke: '#000000', strokeThickness: 2,
-    }).setOrigin(0.5).setDepth(20);
+    const goldTxt = this.add.text(enemy.x + 10, enemy.y - 5, `+${goldDrop} 🪙`, {
+      fontFamily: '"Cinzel", serif', fontSize: '13px', color: '#c9a44e', fontStyle: 'bold',
+      stroke: '#000000', strokeThickness: 3,
+    }).setOrigin(0, 0.5).setDepth(20);
     this.tweens.add({
-      targets: goldTxt, y: goldTxt.y - 25, alpha: 0, duration: 800,
+      targets: goldTxt, y: goldTxt.y - 30, alpha: 0, duration: 900, ease: 'Power2',
       onComplete: () => goldTxt.destroy(),
     });
 
-    // Death effect
-    const circle = this.add.circle(enemy.x, enemy.y, 20, data.type === 'brute' ? 0x881111 : 0xcc3333, 0.4).setDepth(5);
+    // XP floater
+    const xpGain = data.type === 'brute' ? 25 : 10;
+    const xpTxt = this.add.text(enemy.x - 10, enemy.y + 5, `+${xpGain} XP`, {
+      fontFamily: 'Inter, sans-serif', fontSize: '10px', color: '#7ec8e3',
+      stroke: '#000000', strokeThickness: 2,
+    }).setOrigin(1, 0.5).setDepth(20);
     this.tweens.add({
-      targets: circle, scale: 2, alpha: 0, duration: 300,
-      onComplete: () => circle.destroy(),
+      targets: xpTxt, y: xpTxt.y - 25, alpha: 0, duration: 700, ease: 'Power2',
+      onComplete: () => xpTxt.destroy(),
     });
+
+    // Death VFX: expanding ring + particles
+    const ring = this.add.circle(enemy.x, enemy.y, 8, 0x000000, 0).setDepth(5);
+    ring.setStrokeStyle(2, data.type === 'brute' ? 0xff4444 : 0xcc3333, 0.8);
+    this.tweens.add({
+      targets: ring, scale: 3.5, alpha: 0, duration: 400, ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+    // Particle burst (4 small circles)
+    for (let i = 0; i < 4; i++) {
+      const angle = (Math.PI * 2 / 4) * i + Math.random() * 0.5;
+      const p = this.add.circle(enemy.x, enemy.y, 3, data.type === 'brute' ? 0xff6666 : 0xaa3333, 0.8).setDepth(5);
+      this.tweens.add({
+        targets: p,
+        x: enemy.x + Math.cos(angle) * 30,
+        y: enemy.y + Math.sin(angle) * 30,
+        alpha: 0, scale: 0.3, duration: 350, ease: 'Power2',
+        onComplete: () => p.destroy(),
+      });
+    }
+
+    // Camera shake for brutes
+    if (data.type === 'brute') {
+      this.cameras.main.shake(120, 0.008);
+    }
 
     data.hpBar.destroy();
     enemy.destroy();
@@ -2462,7 +2498,9 @@ export class GameScene extends Phaser.Scene {
     }).setOrigin(0.5).setScrollFactor(0));
 
     // Stats
-    container.add(this.add.text(GAME_WIDTH / 2, py + 58, `Onda ${this.wave}  ·  ${this.kills} kills  ·  ${this.gold} 🪙`, {
+    const mins = Math.floor(this.time.now / 60000);
+    const secs = Math.floor((this.time.now % 60000) / 1000);
+    container.add(this.add.text(GAME_WIDTH / 2, py + 58, `⏱ ${mins}:${secs.toString().padStart(2, '0')}  ·  💀 ${this.kills}  ·  💰 ${this.gold}`, {
       fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#71717a',
     }).setOrigin(0.5).setScrollFactor(0));
 
@@ -2474,7 +2512,7 @@ export class GameScene extends Phaser.Scene {
     if (canExit) {
       // Exit with rewards button
       const exitY = py + 145;
-      const exitLabel = this.dungeonMode ? 'VOLTAR AO MAPA' : 'RETIRADA TÁTICA';
+      const exitLabel = this.dungeonMode ? '🗺️ VOLTAR AO MAPA' : '🏃 SAIR COM RECOMPENSAS';
       const exitBtn = this.createPauseButton(container, GAME_WIDTH / 2, exitY, exitLabel, '#c9a44e');
       exitBtn.on('pointerdown', () => {
         this.closePauseMenu();
@@ -2485,7 +2523,7 @@ export class GameScene extends Phaser.Scene {
         }
       });
 
-      const exitDesc = this.dungeonMode ? 'Volta ao mapa sem limpar a sala' : 'Salva XP, ouro e maestria';
+      const exitDesc = this.dungeonMode ? 'Volta ao mapa sem limpar a sala' : `Salva ${this.gold} ouro + XP + maestria`;
       container.add(this.add.text(GAME_WIDTH / 2, exitY + 22, exitDesc, {
         fontFamily: 'Inter, sans-serif', fontSize: '9px', color: '#555',
       }).setOrigin(0.5).setScrollFactor(0));
@@ -2545,10 +2583,11 @@ export class GameScene extends Phaser.Scene {
   // ── Exit between waves (save progress) ──
 
   private exitWithRewards(): void {
-    this.alive = false; // prevent further actions
+    this.alive = false;
     (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
 
-    saveRun(this.wave, this.kills, this.gold, this.classId).then(result => {
+    const mode = this.dungeonMode ? 'dungeon' : 'arena';
+    saveRun(this.wave, this.kills, this.gold, this.classId, mode).then(result => {
       this.showExitUI(result);
     }).catch(() => {
       this.showExitUI(null);
@@ -2562,17 +2601,20 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: overlay, alpha: 1, duration: 300 });
 
     this.time.delayedCall(300, () => {
-      this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 90, 'RETIRADA TÁTICA', {
-        fontFamily: '"Cinzel", serif', fontSize: '36px', color: '#c9a44e', fontStyle: 'bold',
+      const mins = Math.floor(this.time.now / 60000);
+      const secs = Math.floor((this.time.now % 60000) / 1000);
+
+      this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 90, '⚔️ ARENA CONCLUÍDA', {
+        fontFamily: '"Cinzel", serif', fontSize: '28px', color: '#c9a44e', fontStyle: 'bold',
         stroke: '#000000', strokeThickness: 5,
       }).setOrigin(0.5).setScrollFactor(0).setDepth(101);
 
-      this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 40, [
-        `⚔️ Onda ${this.wave}`,
+      this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 50, [
+        `⏱ ${mins}:${secs.toString().padStart(2, '0')}`,
         `💀 ${this.kills} kills`,
-        `🪙 ${this.gold} ouro`,
+        `💰 ${this.gold} ouro`,
       ].join('  ·  '), {
-        fontFamily: '"Cinzel", serif', fontSize: '16px', color: '#d4d4d8',
+        fontFamily: '"Cinzel", serif', fontSize: '14px', color: '#d4d4d8',
         stroke: '#000000', strokeThickness: 3,
       }).setOrigin(0.5).setScrollFactor(0).setDepth(101);
 
@@ -2628,7 +2670,8 @@ export class GameScene extends Phaser.Scene {
     (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
 
     // Save run to server
-    saveRun(this.wave, this.kills, this.gold, this.classId).then(result => {
+    const mode = this.dungeonMode ? 'dungeon' : 'arena';
+    saveRun(this.wave, this.kills, this.gold, this.classId, mode).then(result => {
       this.showGameOverUI(result.xpEarned, result.newLevel, result);
     }).catch(() => {
       this.showGameOverUI(0, 0);

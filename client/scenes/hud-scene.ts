@@ -126,9 +126,13 @@ export class HudScene extends Phaser.Scene {
     }
     this.drawAbilities(data.abilities, data.time);
     this.drawMinimap();
-    this.waveText.setText(`Onda ${data.wave}`);
-    this.goldText.setText(`${data.gold} 🪙`);
-    this.killText.setText(`${data.kills} 💀`);
+    // Arena: show time elapsed + kills. Dungeon: show room info
+    const mins = Math.floor(data.time / 60000);
+    const secs = Math.floor((data.time % 60000) / 1000);
+    const timeStr = `${mins}:${secs.toString().padStart(2, '0')}`;
+    this.waveText.setText(`⏱ ${timeStr}`);
+    this.goldText.setText(`💰 ${data.gold}`);
+    this.killText.setText(`💀 ${data.kills}`);
 
     if (data.classId) {
       const def = ALL_CLASSES[data.classId];
